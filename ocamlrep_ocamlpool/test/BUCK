@@ -48,5 +48,6 @@ custom_unittest(
     command = [
         "$(exe :ocamlpool_runner)",
     ],
+    remote_execution = "linux",
     type = "simple",
 )

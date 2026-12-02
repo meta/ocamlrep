@@ -13,7 +13,6 @@
 
 #include "ocamlpool.h"
 
-#include <caml/gc.h>
 #include <caml/memory.h>
 #include <caml/misc.h>
 #include <caml/shared_heap.h>
@@ -136,7 +135,6 @@ value ocamlpool_reserve_block(tag_t tag, mlsize_t wosize) {
     abort();
   }
 
-  Hd_hp(p) = Make_header(wosize, tag, caml_global_heap_state.MARKED);
   return Val_hp(p);
 }
 
