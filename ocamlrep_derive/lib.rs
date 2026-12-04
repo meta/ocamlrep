@@ -267,12 +267,12 @@ fn collect_enum_variants<'a>(s: &'a synstructure::Structure<'_>) -> EnumVariants
             block_variants.push((variant, block_variants.len() as isize));
         };
     }
-    // Block tags larger than this value indicate specific OCaml types (and tags
-    // larger than 255 wouldn't fit in a u8 anyway).
-    // See https://github.com/ocaml/ocaml/blob/3.08/utils/config.mlp#L55
+    // Block tags 244 and above are reserved by the OCaml 5 runtime
+    // (`Forcing_tag = 244`, `Cont_tag = 245`, `Lazy_tag = 246`, ..., so
+    // `max_tag = 243` in OCaml's `utils/config.common.ml.in`).
     assert!(
-        block_variants.len() <= 246,
-        "Too many non-constant enum variants -- maximum is 246"
+        block_variants.len() <= 244,
+        "Too many non-constant enum variants -- maximum is 244"
     );
     EnumVariants {
         nullary_variants,
@@ -565,5 +565,32 @@ mod tests {
             },
         );
         Ok(())
+    }
+
+    fn enum_with_block_variants(count: usize) -> syn::DeriveInput {
+        let variants = (0..count).map(|i| {
+            let ident = syn::Ident::new(&format!("V{i}"), proc_macro2::Span::call_site());
+            quote! { #ident(i64) }
+        });
+        syn::parse2(quote! {
+            enum Many {
+                #(#variants,)*
+            }
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn max_non_constant_variants_allowed() {
+        let input = enum_with_block_variants(244);
+        let _ = derive_to_ocamlrep(Structure::new(&input));
+        let _ = derive_from_ocamlrep(Structure::new(&input));
+    }
+
+    #[test]
+    #[should_panic(expected = "Too many non-constant enum variants -- maximum is 244")]
+    fn too_many_non_constant_variants_panics() {
+        let input = enum_with_block_variants(245);
+        let _ = derive_to_ocamlrep(Structure::new(&input));
     }
 }
