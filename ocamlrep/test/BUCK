@@ -50,6 +50,13 @@ custom_unittest(
     type = "simple",
 )
 
+custom_unittest(
+    name = "no_scan_field_writes",
+    command = ["$(exe :test_ocamlrep)", "--no-scan-field-writes"],
+    emails = ["oncall+hack@xmail.facebook.com"],
+    type = "simple",
+)
+
 rust_library(
     name = "test_from_ocamlrep",
     srcs = ["test_from_ocamlrep.rs"],

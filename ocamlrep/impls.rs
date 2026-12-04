@@ -240,9 +240,12 @@ trivial_from_in_impl!(char);
 impl ToOcamlRep for f64 {
     fn to_ocamlrep<'a, A: Allocator>(&'a self, alloc: &'a A) -> Value<'a> {
         let mut block = alloc.block_with_size_and_tag(1, block::DOUBLE_TAG);
-        alloc.set_field(&mut block, 0, unsafe {
-            Value::from_bits(self.to_bits() as usize)
-        });
+        // SAFETY: `block` has 1 `usize` word and no `Allocator` method is called
+        // while writing through `block_ptr_mut`. Raw write avoids passing IEEE
+        // float bits to `caml_initialize`.
+        unsafe {
+            *(alloc.block_ptr_mut(&mut block) as *mut usize) = self.to_bits() as usize;
+        }
         block.build()
     }
 }

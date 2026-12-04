@@ -125,12 +125,23 @@ external convert_to_ocamlrep : 'a -> 'a = "convert_to_ocamlrep"
 
 external realloc_in_ocaml_heap : 'a -> 'a = "realloc_in_ocaml_heap"
 
-(* int64 tests *)
+(* Boxed numbers *)
 external roundtrip_int64 : Int64.t -> Int64.t = "roundtrip_int64"
+external pool_roundtrip_int64 : Int64.t -> Int64.t = "pool_roundtrip_int64"
+external pool_roundtrip_float : float -> float = "pool_roundtrip_float"
+external test_no_scan_field_writes : unit -> unit = "test_no_scan_field_writes"
 
-let test_int64 () =
+let test_boxed_numbers () =
   let cases = [Int64.max_int; Int64.min_int; 2L; 0xfaceb00cL] in
-  List.iter (fun x -> assert (Int64.equal (roundtrip_int64 x) x)) cases
+  List.iter
+    (fun bits ->
+      let i = pool_roundtrip_int64 bits in
+      let f = pool_roundtrip_float (Int64.float_of_bits bits) in
+      Gc.minor ();
+      assert (Int64.equal (roundtrip_int64 bits) bits);
+      assert (Int64.equal i bits);
+      assert (Int64.equal (Int64.bits_of_float f) bits))
+    cases
 
 let test_char () =
   let x = get_a () in
@@ -713,7 +724,8 @@ let test_realloc_shared_value () =
 
 let test_cases =
   [
-    test_int64;
+    test_no_scan_field_writes;
+    test_boxed_numbers;
     test_char;
     test_int;
     test_true;
@@ -821,7 +833,10 @@ let test_cases =
     test_realloc_shared_value;
   ]
 
-let main () = List.iter (fun test -> test ()) test_cases
+let main () =
+  match Sys.argv with
+  | [| _; "--no-scan-field-writes" |] -> test_no_scan_field_writes ()
+  | _ -> List.iter (fun test -> test ()) test_cases
 
 let () = begin
   print_endline "[ocamlrep_test][info]: start";

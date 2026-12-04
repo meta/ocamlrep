@@ -3,12 +3,18 @@
 // This source code is licensed under the MIT license found in the
 // LICENSE file in the root directory of this source tree.
 
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
+use ocamlrep::Allocator;
+use ocamlrep::Arena;
+use ocamlrep::BlockBuilder;
 use ocamlrep::FromOcamlRep;
 use ocamlrep::ToOcamlRep;
+use ocamlrep::Value;
+use ocamlrep_caml_builtins::Int64;
 
 fn val<T: FromOcamlRep + ToOcamlRep>(value: T) -> usize {
     let arena = Box::leak(Box::new(ocamlrep::Arena::new()));
@@ -287,8 +293,67 @@ pub extern "C" fn get_sset(_unit: usize) -> usize {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn roundtrip_int64(value: usize) -> usize {
-    let i = unsafe { ocamlrep_caml_builtins::Int64::from_ocaml(value).unwrap() };
+    let i = unsafe { Int64::from_ocaml(value).unwrap() };
     val(i)
+}
+
+#[derive(Default)]
+struct NoScanArena {
+    arena: Arena,
+    field_writes: Cell<usize>,
+}
+
+impl Allocator for NoScanArena {
+    fn generation(&self) -> usize {
+        self.arena.generation()
+    }
+
+    fn block_with_size_and_tag(&self, size: usize, tag: u8) -> BlockBuilder<'_> {
+        assert!(tag >= ocamlrep::NO_SCAN_TAG);
+        self.arena.block_with_size_and_tag(size, tag)
+    }
+
+    fn set_field<'a>(&self, block: &mut BlockBuilder<'a>, index: usize, value: Value<'a>) {
+        self.field_writes.set(self.field_writes.get() + 1);
+        self.arena.set_field(block, index, value);
+    }
+
+    unsafe fn block_ptr_mut<'a>(&self, block: &mut BlockBuilder<'a>) -> *mut Value<'a> {
+        // SAFETY: every block allocated by this wrapper belongs to its inner arena.
+        unsafe { self.arena.block_ptr_mut(block) }
+    }
+
+    fn memoized<'a>(
+        &'a self,
+        ptr: usize,
+        size: usize,
+        f: impl FnOnce(&'a Self) -> Value<'a>,
+    ) -> Value<'a> {
+        self.arena.memoized(ptr, size, |_| f(self))
+    }
+
+    fn add_root<'a, T: ToOcamlRep + ?Sized>(&'a self, _: &'a T) -> Value<'a> {
+        unreachable!("boxing a scalar does not convert a shared graph")
+    }
+}
+
+fn field_writes(value: impl ToOcamlRep) -> usize {
+    let alloc = NoScanArena::default();
+    alloc.add(&value);
+    alloc.field_writes.get()
+}
+
+ocamlrep_ocamlpool::ocaml_ffi! {
+    fn test_no_scan_field_writes() {
+        assert_eq!(
+            (field_writes(Int64(42)), field_writes(3.5_f64)),
+            (0, 0),
+            "set_field calls for (Int64, f64)",
+        );
+    }
+
+    fn pool_roundtrip_int64(value: Int64) -> Int64 { value }
+    fn pool_roundtrip_float(value: f64) -> f64 { value }
 }
 
 // Hack! Trick buck into believing that these libraries are used. See [Note:

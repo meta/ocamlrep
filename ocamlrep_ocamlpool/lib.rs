@@ -89,10 +89,12 @@ impl Allocator for Pool {
     fn set_field<'a>(&self, block: &mut BlockBuilder<'a>, index: usize, value: Value<'a>) {
         assert!(index < block.size());
         unsafe {
-            caml_initialize(
-                (self.block_ptr_mut(block) as *mut usize).add(index),
-                value.to_bits(),
-            )
+            let base = self.block_ptr_mut(block) as *mut usize;
+            debug_assert!(
+                ocamlrep::Header::from_bits(*base.sub(1)).tag() < ocamlrep::NO_SCAN_TAG,
+                "Pool::set_field cannot be used on No_scan_tag blocks; use Allocator::block_ptr_mut"
+            );
+            caml_initialize(base.add(index), value.to_bits())
         };
     }
 

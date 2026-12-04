@@ -19,7 +19,7 @@ use serde::Serialize;
 pub struct Int64(pub i64);
 
 unsafe extern "C" {
-    static mut caml_int64_ops: CustomOperations;
+    static caml_int64_ops: CustomOperations;
 }
 
 impl From<i64> for Int64 {
@@ -37,10 +37,14 @@ impl From<Int64> for i64 {
 impl ToOcamlRep for Int64 {
     fn to_ocamlrep<'a, A: Allocator>(&'a self, alloc: &'a A) -> Value<'a> {
         let mut block = alloc.block_with_size_and_tag(2, CUSTOM_TAG);
-        alloc.set_field(&mut block, 0, unsafe {
-            Value::from_bits(std::ptr::addr_of!(caml_int64_ops) as usize)
-        });
-        alloc.set_field(&mut block, 1, unsafe { Value::from_bits(self.0 as usize) });
+        // SAFETY: `block` has 2 `usize` words and no `Allocator` method is called
+        // while writing through `block_ptr_mut`. Raw writes avoid passing 64-bit
+        // integer bits to `caml_initialize`.
+        unsafe {
+            let dest = alloc.block_ptr_mut(&mut block) as *mut usize;
+            dest.write(std::ptr::addr_of!(caml_int64_ops) as usize);
+            dest.add(1).write(self.0 as usize);
+        }
         block.build()
     }
 }
