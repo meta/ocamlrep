@@ -47,7 +47,7 @@ rust_binary(
         "fbsource//third-party/rust:anyhow",
         "fbsource//third-party/rust:clap",
         "fbsource//third-party/rust:similar",
-        "fbsource//third-party/rust:walkdir",
+        "fbsource//third-party/rust:walkdir-2",
     ],
 )
 
