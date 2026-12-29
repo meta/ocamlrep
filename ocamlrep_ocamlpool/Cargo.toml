@@ -21,4 +21,4 @@ bumpalo = { version = "3.20.4", features = ["collections"] }
 ocamlrep = { path = "../ocamlrep" }
 
 [build-dependencies]
-cc = "1.15.0"
+cc = "1.16.0"
